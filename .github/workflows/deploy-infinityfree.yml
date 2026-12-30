@@ -128,6 +128,6 @@ jobs:
             set ftp:passive-mode yes;
             set net:timeout 30;
             set net:max-retries 2;
-            mirror -R --parallel=2 --verbose=1 ./deploy/ $FTP_TARGET;
+            mirror -R --no-perms --parallel=2 --verbose=1 ./deploy/ $FTP_TARGET;
             bye
           "
