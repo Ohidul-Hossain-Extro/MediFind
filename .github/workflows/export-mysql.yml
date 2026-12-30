@@ -68,8 +68,8 @@ jobs:
           php artisan db:seed --class=BangladeshMedicinesSeeder --force
           php artisan db:seed --class=PharmacyDirectoryDemoSeeder --force
           php artisan db:seed --class=MorePharmaciesComparisonSeeder --force
-          php artisan db:seed --class=InventoryAlertAdditionalMedicinesSeeder --force
           php artisan db:seed --class=InventoryAlertDemoSeeder --force
+          php artisan db:seed --class=InventoryAlertAdditionalMedicinesSeeder --force
 
       - name: Secure demo accounts
         env:
