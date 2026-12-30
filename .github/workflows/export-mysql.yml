@@ -1,0 +1,120 @@
+
+name: Generate MediFind MySQL Database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: medifind_ci_local_only
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: medifind_export
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'false'
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: medifind_export
+      DB_USERNAME: root
+      DB_PASSWORD: medifind_ci_local_only
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: log
+      RESEND_API_KEY: ''
+
+    steps:
+      - name: Checkout MediFind
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, dom, curl, fileinfo, pdo_mysql, zip
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist
+          php artisan key:generate --force
+          php artisan config:clear
+
+      - name: Run database migrations
+        run: php artisan migrate --force
+
+      - name: Populate demo database
+        run: |
+          php artisan db:seed --class=MediFindTestSeeder --force
+          php artisan db:seed --class=BangladeshMedicinesSeeder --force
+          php artisan db:seed --class=PharmacyDirectoryDemoSeeder --force
+          php artisan db:seed --class=MorePharmaciesComparisonSeeder --force
+          php artisan db:seed --class=InventoryAlertAdditionalMedicinesSeeder --force
+          php artisan db:seed --class=InventoryAlertDemoSeeder --force
+
+      - name: Secure demo accounts
+        env:
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $password = getenv('DEMO_PASSWORD');
+
+          if (!$password || strlen($password) < 16) {
+              throw new RuntimeException('Set a strong DEMO_PASSWORD secret.');
+          }
+
+          \Illuminate\Support\Facades\DB::table('users')->update([
+              'password' => \Illuminate\Support\Facades\Hash::make($password)
+          ]);
+
+          \Illuminate\Support\Facades\DB::table('users')
+              ->where('email', 'like', '%@medifind.test')
+              ->whereNull('email_verified_at')
+              ->update(['email_verified_at' => now()]);
+          PHP
+
+      - name: Export MySQL database
+        run: |
+          docker exec \
+            -e MYSQL_PWD=medifind_ci_local_only \
+            ${{ job.services.mysql.id }} \
+            mysqldump -uroot \
+            --no-tablespaces \
+            --set-gtid-purged=OFF \
+            --single-transaction \
+            --skip-add-locks \
+            --skip-add-drop-table \
+            medifind_export > medifind_mysql.sql
+
+          test -s medifind_mysql.sql
+
+      - name: Downloadable database artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MediFind-MySQL-Database
+          path: medifind_mysql.sql
+          retention-days: 1
