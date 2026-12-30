@@ -120,6 +120,7 @@ jobs:
           test -n "$FTP_PASSWORD"
           test -n "$FTP_TARGET"
 
+          
           lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "ftp://$FTP_HOST" -e "
             set cmd:fail-exit yes;
             set ftp:ssl-force yes;
@@ -128,6 +129,7 @@ jobs:
             set ftp:passive-mode yes;
             set net:timeout 30;
             set net:max-retries 2;
-            mirror -R --no-perms --parallel=2 --verbose=1 ./deploy/ $FTP_TARGET;
+            put ./deploy/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php -o ${FTP_TARGET}vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php;
+            mirror -R --no-perms --ignore-time --parallel=2 --verbose=1 ./deploy/ $FTP_TARGET;
             bye
           "
